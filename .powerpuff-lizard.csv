@@ -1,0 +1,36 @@
+1,1,10,0,1,"(anonymous)@6-6@.\src\api\client.ts",".\src\api\client.ts","(anonymous)","(anonymous)",6,6
+3,1,12,0,3,"getConfluenceStatus@17-19@.\src\api\confluence.ts",".\src\api\confluence.ts","getConfluenceStatus","getConfluenceStatus ( )",17,19
+7,1,47,2,7,"connectConfluence@21-27@.\src\api\confluence.ts",".\src\api\confluence.ts","connectConfluence","connectConfluence ( email , token )",21,27
+3,1,18,0,3,"disconnectConfluence@29-31@.\src\api\confluence.ts",".\src\api\confluence.ts","disconnectConfluence","disconnectConfluence ( )",29,31
+3,1,14,0,3,"listJobs@62-64@.\src\api\jobs.ts",".\src\api\jobs.ts","listJobs","listJobs ( )",62,64
+3,1,20,1,3,"getJob@66-68@.\src\api\jobs.ts",".\src\api\jobs.ts","getJob","getJob ( id )",66,68
+3,1,30,1,3,"deleteJob@70-72@.\src\api\jobs.ts",".\src\api\jobs.ts","deleteJob","deleteJob ( id )",70,72
+11,2,103,5,11,"createJob@74-84@.\src\api\jobs.ts",".\src\api\jobs.ts","createJob","createJob ( file File , title , meetingDate , language , numSpeakers )",74,84
+12,4,76,4,12,"createJobFromLink@86-97@.\src\api\jobs.ts",".\src\api\jobs.ts","createJobFromLink","createJobFromLink ( url , title , meetingDate , language )",86,97
+7,1,66,2,7,"updateSpeakers@99-105@.\src\api\jobs.ts",".\src\api\jobs.ts","updateSpeakers","updateSpeakers ( id , speakerMap Record )",99,105
+10,3,87,3,10,"reformatJob@115-124@.\src\api\jobs.ts",".\src\api\jobs.ts","reformatJob","reformatJob ( id , context , noteFormat )",115,124
+3,1,18,0,3,"getNoteFormats@132-134@.\src\api\jobs.ts",".\src\api\jobs.ts","getNoteFormats","getNoteFormats ( )",132,134
+7,1,63,2,7,"saveNotes@136-142@.\src\api\jobs.ts",".\src\api\jobs.ts","saveNotes","saveNotes ( id , formattedNotes )",136,142
+7,1,63,2,7,"publishJob@144-150@.\src\api\jobs.ts",".\src\api\jobs.ts","publishJob","publishJob ( id , title )",144,150
+3,1,12,0,3,"getConfig@152-154@.\src\api\jobs.ts",".\src\api\jobs.ts","getConfig","getConfig ( )",152,154
+3,1,37,1,3,"retryJob@156-158@.\src\api\jobs.ts",".\src\api\jobs.ts","retryJob","retryJob ( id )",156,158
+3,1,31,1,3,"retranscribeJob@160-162@.\src\api\jobs.ts",".\src\api\jobs.ts","retranscribeJob","retranscribeJob ( id )",160,162
+3,1,14,0,3,"listProfiles@18-20@.\src\api\profiles.ts",".\src\api\profiles.ts","listProfiles","listProfiles ( )",18,20
+7,1,56,3,7,"createProfileFromJob@22-28@.\src\api\profiles.ts",".\src\api\profiles.ts","createProfileFromJob","createProfileFromJob ( jobId , speakerId , data ProfileCreateRequest )",22,28
+7,1,60,2,7,"updateProfile@30-36@.\src\api\profiles.ts",".\src\api\profiles.ts","updateProfile","updateProfile ( slug , data Partial )",30,36
+3,1,30,1,3,"deleteProfile@38-40@.\src\api\profiles.ts",".\src\api\profiles.ts","deleteProfile","deleteProfile ( slug )",38,40
+3,1,12,0,3,"getSettings@76-78@.\src\api\settings.ts",".\src\api\settings.ts","getSettings","getSettings ( )",76,78
+7,1,42,1,7,"saveSettings@80-86@.\src\api\settings.ts",".\src\api\settings.ts","saveSettings","saveSettings ( settings Partial )",80,86
+3,1,12,0,3,"getTeamsStatus@88-90@.\src\api\settings.ts",".\src\api\settings.ts","getTeamsStatus","getTeamsStatus ( )",88,90
+3,1,18,0,3,"startTeamsLogin@92-94@.\src\api\settings.ts",".\src\api\settings.ts","startTeamsLogin","startTeamsLogin ( )",92,94
+3,1,22,0,3,"pollNow@96-98@.\src\api\settings.ts",".\src\api\settings.ts","pollNow","pollNow ( )",96,98
+3,1,12,0,3,"getRecorderStatus@100-102@.\src\api\settings.ts",".\src\api\settings.ts","getRecorderStatus","getRecorderStatus ( )",100,102
+3,1,18,0,3,"startRecording@104-106@.\src\api\settings.ts",".\src\api\settings.ts","startRecording","startRecording ( )",104,106
+3,1,28,0,3,"stopRecording@108-110@.\src\api\settings.ts",".\src\api\settings.ts","stopRecording","stopRecording ( )",108,110
+3,1,18,0,3,"getSuggestedTerms@112-114@.\src\api\settings.ts",".\src\api\settings.ts","getSuggestedTerms","getSuggestedTerms ( )",112,114
+3,1,12,0,3,"getKnowledgeStatus@124-126@.\src\api\settings.ts",".\src\api\settings.ts","getKnowledgeStatus","getKnowledgeStatus ( )",124,126
+1,1,16,1,1,"usePolling@3-3@.\src\hooks\usePolling.ts",".\src\hooks\usePolling.ts","usePolling","usePolling ( callback ( )",3,3
+1,1,8,0,1,"(anonymous)@10-10@.\src\hooks\usePolling.ts",".\src\hooks\usePolling.ts","(anonymous)","(anonymous)",10,10
+2,1,5,0,2,"(anonymous)@11-12@.\src\hooks\usePolling.ts",".\src\hooks\usePolling.ts","(anonymous)","(anonymous)",11,12
+5,2,30,0,5,"useEffect@7-11@.\src\hooks\usePolling.ts",".\src\hooks\usePolling.ts","useEffect","useEffect ( ( )",7,11
+3,1,18,1,3,"cn@4-6@.\src\lib\utils.ts",".\src\lib\utils.ts","cn","cn ( inputs ClassValue )",4,6
