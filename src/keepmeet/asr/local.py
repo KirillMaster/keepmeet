@@ -45,28 +45,35 @@ class LocalWhisper:
     def __init__(self, model_name: str, device: str | None = None):
         self.model_name = model_name.removeprefix("whisper-")
         self.device = device
-        self._model = None
+        self._model: object | None = None
 
-    def __enter__(self):
+    def __enter__(self) -> "LocalWhisper":
         return self
 
-    def __exit__(self, *exc):
-        self._model = None
-        free_gpu_memory()
+    def __exit__(self, *exc) -> None:
+        try:
+            self._model = None
+        finally:
+            free_gpu_memory()
+
+    def _build(self):
+        import torch
+        from faster_whisper import WhisperModel
+
+        device = self.device or ("cuda" if torch.cuda.is_available() else "cpu")
+        on_gpu = device == "cuda"
+        if not on_gpu:
+            logger.warning("Local transcription on CPU will be slow")
+        return WhisperModel(
+            self.model_name,
+            device=device,
+            compute_type="int8_float16" if on_gpu else "int8",
+        )
 
     def _load(self):
-        if self._model is None:
-            import torch
-            from faster_whisper import WhisperModel
-
-            device = self.device or ("cuda" if torch.cuda.is_available() else "cpu")
-            if device == "cpu":
-                logger.warning("Local transcription on CPU will be slow")
-            self._model = WhisperModel(
-                self.model_name,
-                device=device,
-                compute_type="int8_float16" if device == "cuda" else "int8",
-            )
+        if self._model is not None:
+            return self._model
+        self._model = self._build()
         return self._model
 
     def _run(self, audio: np.ndarray, language: str, prompt: str | None) -> dict:
