@@ -60,7 +60,7 @@ def _transfer(job_id: str, cfg: Config, outbox: Path, run) -> bool:
         [
             "ssh",
             host,
-            f"mv '{partial}' '{final}' && '{cfg.remote_root}/.venv/Scripts/keepmeet.exe' import-job '{final}'",
+            f"rm -rf '{final}' && mv '{partial}' '{final}' && '{cfg.remote_root}/.venv/Scripts/keepmeet.exe' import-job '{final}'",
         ],
     ]
     return all(_call(run, argv) for argv in steps)

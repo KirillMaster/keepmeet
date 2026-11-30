@@ -2,10 +2,7 @@ import { useEffect, useRef } from "react"
 
 export function usePolling(callback: () => void, intervalMs: number, enabled: boolean) {
   const savedCallback = useRef(callback)
-
-  useEffect(() => {
-    savedCallback.current = callback
-  }, [callback])
+  savedCallback.current = callback
 
   useEffect(() => {
     if (!enabled) return

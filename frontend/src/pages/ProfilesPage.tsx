@@ -41,7 +41,6 @@ export function ProfilesPage() {
       setProfiles((prev) => prev.map((p) => (p.slug === slug ? updated : p)))
       setEditingSlug(null)
     } catch {
-      // ignored: UI state is reset in finally
     } finally {
       setSaving(false)
     }
@@ -52,7 +51,6 @@ export function ProfilesPage() {
       await deleteProfile(slug)
       setProfiles((prev) => prev.filter((p) => p.slug !== slug))
     } catch {
-      // ignored: UI state is reset in finally
     } finally {
       setDeletingSlug(null)
     }
