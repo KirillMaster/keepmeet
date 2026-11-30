@@ -208,6 +208,25 @@ def shortcut():
     click.echo("Double-click the keepmeet icon to start. Close its window to stop.")
 
 
+def _echo_local_asr(config, torch):
+    if not (config and config.asr_backend == "local"):
+        return
+    if torch.cuda.is_available():
+        click.echo("[OK] Local ASR: faster-whisper on cuda")
+    else:
+        click.echo("[WARN] Local ASR: faster-whisper on cpu (slow)")
+
+
+def _check_deepinfra_key(config) -> bool:
+    if not (config and config.asr_backend == "deepinfra"):
+        return True
+    if config.deepinfra_api_key:
+        click.echo("[OK] DeepInfra API key set")
+        return True
+    click.echo("[FAIL] DEEPINFRA_API_KEY not set in .env")
+    return False
+
+
 @cli.command()
 def check():
     click.echo("Checking configuration and dependencies...\n")
@@ -224,11 +243,7 @@ def check():
 
     try:
         import torch
-        if config and config.asr_backend == "local":
-            if torch.cuda.is_available():
-                click.echo("[OK] Local ASR: faster-whisper on cuda")
-            else:
-                click.echo("[WARN] Local ASR: faster-whisper on cpu (slow)")
+        _echo_local_asr(config, torch)
         if torch.cuda.is_available():
             name = torch.cuda.get_device_name(0)
             mem = torch.cuda.get_device_properties(0).total_memory / (1024**3)
@@ -252,12 +267,7 @@ def check():
         click.echo("[FAIL] HF_TOKEN not set in .env")
         ok = False
 
-    if config and config.asr_backend == "deepinfra":
-        if config.deepinfra_api_key:
-            click.echo("[OK] DeepInfra API key set")
-        else:
-            click.echo("[FAIL] DEEPINFRA_API_KEY not set in .env")
-            ok = False
+    ok = _check_deepinfra_key(config) and ok
 
     if shutil.which("claude"):
         click.echo("[OK] claude CLI found")
