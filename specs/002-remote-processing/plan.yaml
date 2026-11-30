@@ -1,0 +1,35 @@
+feature: "Process laptop recordings on the home PC"
+branch: "002-remote-processing"
+summary: "Laptop in processing.mode=remote stores finished recordings as awaiting_pc jobs; a shipper (tools/autopilot.py loop -> keepmeet.remote) copies job files over scp to the PC staging dir, renames atomically and runs `keepmeet import-job` there over ssh; the PC imports as pending and starts processing via a new POST /api/jobs/{id}/process, or its autopilot starts keepmeet which resumes pending jobs."
+
+technical_context:
+  language_version: "Python 3.12; TypeScript/React 19 for the UI badge"
+  primary_dependencies:
+    - "OpenSSH client (ssh/scp) over Tailscale, alias pc"
+    - "FastAPI server (existing)"
+    - "click CLI (existing)"
+  storage: "Filesystem: data/jobs/<id>.json, data/uploads/<id>/, new data/incoming/<id>[.partial]/ on PC"
+  testing: "pytest with subprocess runner injected/mocked; no real ssh in tests"
+  target_platform: "Windows 11 on both devices; PC remote shell is Git Bash"
+  project_type: "single_project"
+  performance_goals: "Handover of a 30-min recording (~30 MB m4a + tracks) under 2 min"
+  constraints: "No open network ports; key-based ssh only; idempotent import"
+  scale_scope: "One user, two devices"
+
+constitution_check:
+  - principle_id: "P1"
+    status: "pass"
+  - principle_id: "P2"
+    status: "pass"
+  - principle_id: "P3"
+    status: "pass"
+
+project_structure:
+  layout: "single_project"
+  description: "config.py gains processing.{mode,remote_host,remote_root}; server/ingest.py gates local run in remote mode; server/jobs.py gets start_pending(job_id) with an in-memory running-set guard; server/routes.py adds POST /jobs/{id}/process; new src/keepmeet/remote.py (reachable, ship_job, ship_waiting) with an injectable runner; cli.py adds import-job; tools/autopilot.py calls ship_waiting on the laptop and starts keepmeet for pending jobs on the PC; tools/pc-ui.ps1 opens the tunnel; frontend JobTable shows new statuses."
+  directories:
+    - "src/keepmeet/"
+    - "src/keepmeet/server/"
+    - "tools/"
+    - "frontend/src/components/"
+    - "tests/"

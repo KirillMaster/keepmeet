@@ -1,0 +1,239 @@
+feature: "Process laptop recordings on the home PC"
+tasks:
+  - id: "T001"
+    title: "Add processing mode config"
+    description: "Config gets processing_mode ('local'|'remote', default 'local'), remote_host (default 'pc'), remote_root (default 'D:/Pet/keepmeet') from config.yaml section processing."
+    context: "Lets the laptop act as a recorder only while the PC stays a normal local installation."
+    story_ref: "US1"
+    requirement_refs: ["FR-001"]
+    depends_on: []
+    parallelizable: false
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Write failing tests"
+        detail: "Create new file tests/test_remote_processing.py: missing section -> local/pc/D:/Pet/keepmeet; mode remote with custom host/root parsed; invalid mode -> ConfigError naming allowed values. Follow the fixture style of tests/test_local_asr.py (load_config(env_path=..., yaml_path=...), HF_TOKEN set)."
+      - order: 2
+        action: "Implement"
+        detail: "src/keepmeet/config.py: add defaulted dataclass fields processing_mode='local', remote_host='pc', remote_root='D:/Pet/keepmeet' after asr_backend; parse/normalize like asr.backend. Add processing example (mode: local) to config.yaml.example."
+    technical_notes:
+      - path: "src/keepmeet/config.py"
+        note: "asr_backend parsing is the pattern to copy."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Config tests pass, existing suite green."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["config.yaml with processing.mode remote"]
+        when: "load_config()"
+        then: ["processing_mode == 'remote'", "remote_host defaults to 'pc'"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T002"
+    title: "Gate local processing and add start-pending endpoint"
+    description: "In remote mode recordings become awaiting_pc jobs and are not run; add jobs.start_pending(job_id) with a running-set guard and POST /api/jobs/{id}/process."
+    context: "Laptop must never process; PC must start imported jobs exactly once."
+    story_ref: "US1"
+    requirement_refs: ["FR-002", "FR-005"]
+    depends_on: ["T001"]
+    parallelizable: false
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Gate ingest"
+        detail: "src/keepmeet/server/ingest.py start_job_from_file: load_config(); if processing_mode == 'remote': record['status']='awaiting_pc' and do not call run_job. Keep signature. resume_interrupted_jobs in server/jobs.py already only resumes pending/processing; add a test proving awaiting_pc is untouched."
+      - order: 2
+        action: "Running guard"
+        detail: "src/keepmeet/server/jobs.py: module-level _running: set[str] + lock; run_job adds id before starting thread and _process removes it in finally. New start_pending(job_id) -> bool: returns False if id in _running or job status != 'pending' or audio missing; else run_job(...) and True."
+      - order: 3
+        action: "Endpoint"
+        detail: "src/keepmeet/server/routes.py: @router.post('/jobs/{job_id}/process'): 404 if missing; 409 if start_pending returns False; {'ok': True}."
+      - order: 4
+        action: "Tests"
+        detail: "tests/test_remote_processing.py: monkeypatch storage dirs to tmp_path (see how storage.DATA_DIR/JOBS_DIR/UPLOADS_DIR are defined) and run_job/_process to fakes; assert awaiting_pc status and no run in remote mode; start_pending twice -> True then False; FastAPI TestClient for /process 200 then 409."
+    technical_notes:
+      - path: "src/keepmeet/server/ingest.py"
+        note: "start_job_from_file is called by local_recorder._finalize."
+      - path: "src/keepmeet/server/storage.py"
+        note: "JOBS_DIR/UPLOADS_DIR module constants."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Tests pass; local mode behaviour unchanged."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["remote mode", "fake recording file"]
+        when: "start_job_from_file"
+        then: ["job status awaiting_pc", "run_job not called"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T003"
+    title: "PC import-job command"
+    description: "keepmeet import-job <dir>: dir contains job.json and recording files; moves files to data/uploads/<id>/, rewrites audio_path and tracks to the new paths, writes data/jobs/<id>.json with status pending, then POSTs http://127.0.0.1:6070/api/jobs/<id>/process if the server answers (ignore connection errors)."
+    context: "Single entry point the laptop calls over ssh; keeps path rewriting on the PC side."
+    story_ref: "US3"
+    requirement_refs: ["FR-004", "FR-007"]
+    depends_on: ["T002"]
+    parallelizable: false
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Implement import function"
+        detail: "New function import_job_dir(src: Path) -> str in src/keepmeet/server/ingest.py (or new module src/keepmeet/server/importer.py): read src/'job.json'; job_id = data['job_id']; if data/jobs/<id>.json exists and its status != 'awaiting_pc' -> treat as already imported, delete src, return id; move every file except job.json into UPLOADS_DIR/<id>/ (overwrite); audio_path -> new path of basename(audio_path); tracks values likewise; status='pending', stage=None, error=None, imported_from=data.get('device'); create_job; delete src dir."
+      - order: 2
+        action: "CLI"
+        detail: "src/keepmeet/cli.py: @cli.command('import-job') with click.argument dir; calls import_job_dir, then requests.post(.../process, timeout=5) in try/except requests.RequestException; echo 'imported <id>' (+ ' started' when 200)."
+      - order: 3
+        action: "Tests"
+        detail: "tests/test_remote_processing.py: tmp storage; dir with job.json (laptop absolute paths C:/pet/keepmeet/data/uploads/<id>/x.m4a, tracks system/mic) and files; after import: files under uploads/<id>, json paths rewritten, status pending; second import of same id is a no-op success; CliRunner with requests.post mocked."
+    technical_notes:
+      - path: "src/keepmeet/server/storage.py"
+        note: "create_job/read_job/update_job."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Import tests pass including idempotency."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["job dir with laptop paths"]
+        when: "import_job_dir"
+        then: ["paths rewritten to PC uploads", "status pending", "tracks kept"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T004"
+    title: "Laptop shipper module"
+    description: "New src/keepmeet/remote.py: reachable(cfg, run) -> bool; ship_job(job_id, cfg, run) -> bool; ship_waiting(cfg, run=subprocess.run) -> list[str] shipping awaiting_pc jobs oldest first."
+    context: "Moves waiting recordings to the PC when it is reachable; retried by the autopilot loop."
+    story_ref: "US2"
+    requirement_refs: ["FR-003", "FR-007"]
+    depends_on: ["T002"]
+    parallelizable: true
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Implement"
+        detail: "reachable: run(['ssh','-o','BatchMode=yes','-o','ConnectTimeout=5',host,'echo ok']) rc==0. ship_job: build local staging dir in data/outbox/<id>/ = copy of uploads/<id>/* + job.json (the job record plus 'device': socket.gethostname()); remote = f'{root}/data/incoming'; run ssh host \"mkdir -p '<remote>/<id>.partial'\"; run scp -r -q <outbox>/<id>/. host:<remote>/<id>.partial/ (Windows scp needs host:D:/... form); run ssh host \"mv '<remote>/<id>.partial' '<remote>/<id>' && '<root>/.venv/Scripts/keepmeet.exe' import-job '<remote>/<id>'\"; on all rc==0 -> update_job(id, status='sent_to_pc', sent_at=iso now), remove outbox dir, True; any failure -> log, leave awaiting_pc, False. Every subprocess call uses creationflags CREATE_NO_WINDOW on Windows and timeout 600."
+      - order: 2
+        action: "Tests"
+        detail: "tests/test_remote_processing.py: fake run recording argv lists; unreachable -> no scp; success -> mkdir, scp, mv+import in order, status sent_to_pc; scp failure -> status stays awaiting_pc, no import call; two waiting jobs shipped oldest first by created_at."
+    technical_notes:
+      - path: "src/keepmeet/server/storage.py"
+        note: "list_jobs returns summaries with status/created_at."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Shipper tests pass with fake runner."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["fake runner: ssh ok, scp fails"]
+        when: "ship_waiting"
+        then: ["job stays awaiting_pc", "import not invoked"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T005"
+    title: "Autopilot integration on both devices"
+    description: "tools/autopilot.py: in remote mode call remote.ship_waiting every 30 s (outside keepmeet server); in local mode start keepmeet when it is down and any job json has status pending, and treat that like a call for idle stop."
+    context: "Hands-free handover on the laptop and auto-start for imported jobs on the PC."
+    story_ref: "US3"
+    requirement_refs: ["FR-003", "FR-006"]
+    depends_on: ["T004", "T003"]
+    parallelizable: false
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Refactor loop into testable step"
+        detail: "Extract one iteration into def step(state, now, deps) where deps provides in_call(), up(), busy(), start(), stop(), pending_jobs(), ship_waiting(); keep main() calling it every POLL seconds; state holds had_call, idle_since, started_at, last_ship."
+      - order: 2
+        action: "Add behaviour"
+        detail: "Load config once (keepmeet.config.load_config). If processing_mode == 'remote' and now - last_ship >= 30: ship_waiting(cfg); log shipped ids. If not in_call and not up and pending_jobs() and processing_mode == 'local': start(); had_call = True (so idle-stop applies)."
+      - order: 3
+        action: "Tests"
+        detail: "Create new file tests/test_autopilot.py importing tools/autopilot.py via importlib (sys.path insert of tools); fake deps: pending job + down -> start called once; remote mode -> ship_waiting called at most once per 30 s; existing behaviour: call -> start; idle 300 s after call -> stop."
+    technical_notes:
+      - path: "tools/autopilot.py"
+        note: "Current loop and start/stop helpers."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Autopilot tests pass."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["local mode", "keepmeet down", "one pending job"]
+        when: "step()"
+        then: ["start called", "had_call True"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T006"
+    title: "UI statuses for remote jobs"
+    description: "Web UI shows 'Waiting for PC' (awaiting_pc) and 'Sent to PC' (sent_to_pc) badges and hides Retry for them."
+    context: "User must see that a laptop recording is queued or handed over."
+    story_ref: "US2"
+    requirement_refs: ["FR-009"]
+    depends_on: []
+    parallelizable: true
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Find status rendering"
+        detail: "Grep frontend/src for status rendering (JobTable.tsx, job detail page) and the status type union in frontend/src/api/jobs.ts."
+      - order: 2
+        action: "Implement"
+        detail: "Add the two statuses to the union and label/color map (neutral color); ensure Retry/Retranscribe buttons are not shown for them. Run `npm run build` in frontend/ (tsc must pass)."
+    technical_notes:
+      - path: "frontend/src/components/JobTable.tsx"
+        note: "Job list badges."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Frontend type-checks and builds."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["job with status awaiting_pc"]
+        when: "Job list renders"
+        then: ["badge 'Waiting for PC'", "no retry action"]
+        verification: ["manual"]
+        level: "e2e"
+
+  - id: "T007"
+    title: "PC UI shortcut and docs"
+    description: "tools/pc-ui.ps1 opens an ssh tunnel to the PC and the browser; README documents remote mode."
+    context: "Notes live on the PC; laptop needs one-click access."
+    story_ref: "US4"
+    requirement_refs: ["FR-008"]
+    depends_on: ["T005"]
+    parallelizable: false
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Script"
+        detail: "Create new file tools/pc-ui.ps1: param host='pc', port=16070; if no listener on port start hidden `ssh -N -o ExitOnForwardFailure=yes -L <port>:127.0.0.1:6070 <host>` (Start-Process -WindowStyle Hidden); wait up to 10 s for the port; Start-Process http://localhost:<port>."
+      - order: 2
+        action: "Docs"
+        detail: "README.md: section 'Recording on a laptop, processing on the PC' with processing.mode remote config, autopilot install on both devices, pc-ui.ps1. Run uv run pytest -q."
+    technical_notes:
+      - path: "README.md"
+        note: "Add after the Local transcription section."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Full test suite passes; README updated."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["all tasks done"]
+        when: "uv run pytest -q"
+        then: ["exit code 0"]
+        verification: ["automated"]
+        level: "integration"

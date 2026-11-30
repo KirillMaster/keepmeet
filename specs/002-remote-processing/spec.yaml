@@ -1,0 +1,219 @@
+feature: "Process laptop recordings on the home PC"
+branch: "002-remote-processing"
+created: "2026-11-30"
+status: "Clarified"
+input: "Ноутбук без NVIDIA GPU: записи митингов с ноутбука обрабатывать на ПК (RTX 3070) по Tailscale/ssh. Ноутбук только записывает; если ПК выключен — запись ждёт, пока ПК станет доступен (локально не обрабатывать). На ПК keepmeet поднимается автоматически для пришедших записей и гасится после обработки. Результаты, голосовые профили и публикация живут на ПК; с ноутбука UI ПК открывается через ssh-туннель."
+
+user_stories:
+  - id: "US1"
+    title: "Laptop recording is processed on the PC"
+    priority: "P1"
+    description: "When a call recorded on the laptop ends and the PC is reachable, the recording is handed over to the PC, which produces the transcript and notes; the laptop does no heavy processing."
+    motivation:
+      problem: "The laptop has no capable GPU; processing there is very slow and voice profiles would split between two machines."
+      value: "Fast, high-quality notes for laptop meetings and one shared set of voice profiles and notes on the PC."
+      consequence_if_skipped: "Laptop meetings take tens of minutes to process on CPU or are not processed at all."
+    why_priority: "Core of the request."
+    independent_test: "With the PC reachable, finish a laptop recording and see a completed job with notes in the PC UI while the laptop job shows it was sent."
+    acceptance_scenarios:
+      - id: "AS-1"
+        given: "Laptop in remote mode and PC reachable"
+        when: "A recording finishes on the laptop"
+        then: "Within 1 minute the job appears on the PC and processing starts there; the laptop job is marked as sent to the PC"
+      - id: "AS-2"
+        given: "Recording has separate system and microphone tracks"
+        when: "It is processed on the PC"
+        then: "Both tracks are used, so the laptop owner's voice is labelled with their name"
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "In remote mode the laptop never starts transcription for its own recordings."
+        done: false
+      - id: "AC-2"
+        description: "A handed-over job is processed on the PC with the same result as a recording made on the PC."
+        done: false
+      - id: "AC-3"
+        description: "Performance and failure: handover of a 30-minute recording completes in under 2 minutes on the home network; an interrupted copy leaves the job waiting and is retried without duplicates on the PC."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given:
+          - "Remote mode, fake remote transport that succeeds"
+          - "One finished recording job waiting for the PC"
+        when: "The handover cycle runs"
+        then:
+          - "Job files and metadata are sent, the PC import is invoked once"
+          - "Local job status becomes sent-to-PC"
+        verification:
+          - "automated"
+        level: "unit"
+      - id: "TS-2"
+        given:
+          - "Job metadata with absolute paths of the laptop"
+        when: "The PC imports it"
+        then:
+          - "Paths point to the PC data folder, status is pending, tracks preserved"
+        verification:
+          - "automated"
+        level: "unit"
+  - id: "US2"
+    title: "Recordings wait while the PC is off"
+    priority: "P1"
+    description: "If the PC is off or unreachable, laptop recordings stay queued and are handed over automatically once the PC becomes reachable."
+    motivation:
+      problem: "The PC is not always on."
+      value: "No recording is lost or processed with poor quality on the laptop."
+      consequence_if_skipped: "Recordings made while the PC is off would never be processed."
+    why_priority: "Explicit user decision: wait for the PC rather than process locally."
+    independent_test: "Make the PC unreachable, finish a recording, then make it reachable and see the handover happen."
+    acceptance_scenarios:
+      - id: "AS-3"
+        given: "PC unreachable"
+        when: "A recording finishes on the laptop"
+        then: "The job stays in a visible waiting-for-PC state and nothing is processed locally"
+      - id: "AS-4"
+        given: "Jobs waiting for the PC"
+        when: "The PC becomes reachable"
+        then: "All waiting jobs are handed over oldest first"
+    acceptance_criteria:
+      - id: "AC-4"
+        description: "Waiting jobs survive laptop restarts and are retried at least every minute while waiting."
+        done: false
+    test_scenarios:
+      - id: "TS-3"
+        given:
+          - "Fake transport reporting the PC unreachable"
+        when: "The handover cycle runs"
+        then:
+          - "No copy is attempted and the job stays waiting"
+        verification:
+          - "automated"
+        level: "unit"
+  - id: "US3"
+    title: "PC starts and stops keepmeet for incoming recordings"
+    priority: "P2"
+    description: "The PC starts keepmeet on its own when a handed-over recording is waiting, and stops it after processing is idle, like after a PC call."
+    motivation:
+      problem: "keepmeet on the PC is normally off outside calls."
+      value: "The user does not have to touch the PC."
+      consequence_if_skipped: "Handed-over jobs sit unprocessed until someone opens keepmeet on the PC."
+    why_priority: "Needed for hands-free flow; relies on US1."
+    independent_test: "With keepmeet stopped on the PC, import a job; keepmeet starts, processes it and stops after the idle period."
+    acceptance_scenarios:
+      - id: "AS-5"
+        given: "keepmeet not running on the PC and an imported pending job"
+        when: "The PC watcher runs"
+        then: "keepmeet starts and processes the job, then stops after the idle period"
+      - id: "AS-6"
+        given: "keepmeet already running on the PC"
+        when: "A job is imported"
+        then: "Processing starts immediately without a restart"
+    acceptance_criteria:
+      - id: "AC-5"
+        description: "An imported job is processed exactly once whether keepmeet was running or not."
+        done: false
+    test_scenarios:
+      - id: "TS-4"
+        given:
+          - "Server running with a pending job not being processed"
+        when: "The start-processing request is sent twice"
+        then:
+          - "Processing is started once; the second request is rejected as already running"
+        verification:
+          - "automated"
+        level: "unit"
+  - id: "US4"
+    title: "Open the PC interface from the laptop"
+    priority: "P3"
+    description: "One shortcut on the laptop opens the PC keepmeet interface securely, to review and publish notes."
+    motivation:
+      problem: "Notes live on the PC."
+      value: "Review and publishing from the laptop."
+      consequence_if_skipped: "The user must walk to the PC to see notes."
+    why_priority: "Convenience."
+    independent_test: "Run the shortcut on the laptop and see the PC job list."
+    acceptance_scenarios:
+      - id: "AS-7"
+        given: "PC reachable and keepmeet running there"
+        when: "The user runs the shortcut"
+        then: "The browser shows the PC interface; nothing is exposed on the network"
+    acceptance_criteria:
+      - id: "AC-6"
+        description: "The PC interface is reachable from the laptop only through an encrypted tunnel."
+        done: false
+    test_scenarios:
+      - id: "TS-5"
+        given:
+          - "PC reachable"
+        when: "Shortcut is run"
+        then:
+          - "PC job list opens in the browser"
+        verification:
+          - "manual"
+        level: "e2e"
+
+edge_cases:
+  - id: "EC-1"
+    description: "Same job id already exists on the PC"
+    expected_behavior: "Import is idempotent: an identical job already imported is treated as success; otherwise the import fails with a clear error and the laptop job stays waiting."
+  - id: "EC-2"
+    description: "PC goes offline mid-copy"
+    expected_behavior: "Partial data on the PC is not treated as a job; the laptop retries later."
+  - id: "EC-3"
+    description: "The laptop app shows the new statuses"
+    expected_behavior: "Waiting-for-PC and sent-to-PC are shown as readable statuses; such jobs cannot be retried locally by mistake."
+
+functional_requirements:
+  - id: "FR-001"
+    text: "The system MUST support a processing mode setting with values local (default) and remote, plus the remote host alias and the remote installation folder."
+    story_refs: ["US1", "US2"]
+  - id: "FR-002"
+    text: "WHEN processing mode is remote THEN a finished recording MUST become a job in a waiting-for-PC state and MUST NOT be processed locally, including after an app restart."
+    story_refs: ["US1", "US2"]
+  - id: "FR-003"
+    text: "A background handover on the laptop MUST, at least every 60 s, check that the PC is reachable and hand over each waiting job (oldest first): copy the recording files and metadata, invoke the PC import, then mark the local job sent-to-PC."
+    story_refs: ["US1", "US2"]
+  - id: "FR-004"
+    text: "The PC MUST provide an import command that places the files into its data folder, rewrites file paths, creates the job as pending and, if keepmeet is running, starts processing through its local interface."
+    story_refs: ["US1", "US3"]
+  - id: "FR-005"
+    text: "The PC keepmeet MUST expose a request to start processing a pending job that is not already running, rejecting duplicates."
+    story_refs: ["US3"]
+  - id: "FR-006"
+    text: "The PC watcher MUST start keepmeet when it is not running and pending jobs exist, and stop it after the existing idle period once processing is done."
+    story_refs: ["US3"]
+  - id: "FR-007"
+    text: "Copies MUST be atomic from the PC's point of view: a job only becomes visible on the PC after all its files are present."
+    story_refs: ["US1"]
+  - id: "FR-008"
+    text: "The laptop MUST provide a shortcut that opens the PC interface through an ssh tunnel without opening network ports."
+    story_refs: ["US4"]
+  - id: "FR-009"
+    text: "The web UI MUST display waiting-for-PC and sent-to-PC statuses and MUST NOT offer local retry for them."
+    story_refs: ["US2"]
+
+key_entities:
+  - id: "E-1"
+    name: "Processing mode"
+    description: "local or remote, with remote host alias and remote install folder."
+  - id: "E-2"
+    name: "Handed-over job"
+    description: "Job metadata plus its recording files (mix, system and mic tracks) moved from laptop to PC."
+
+success_criteria:
+  - id: "SC-001"
+    description: "100% of laptop recordings reach the PC within 2 minutes after both the recording is finished and the PC is reachable."
+    measurable_via: "Timestamps in laptop and PC logs."
+  - id: "SC-002"
+    description: "0 recordings are processed on the laptop in remote mode."
+    measurable_via: "Laptop job statuses and logs."
+  - id: "SC-003"
+    description: "Notes for a 15-minute laptop meeting are ready on the PC within 5 minutes of handover."
+    measurable_via: "PC job timing."
+
+assumptions:
+  - id: "A-1"
+    description: "The laptop reaches the PC with key-based ssh via the alias 'pc' over Tailscale; the PC ssh session can run the keepmeet CLI."
+  - id: "A-2"
+    description: "Job ids are generated so that collisions between devices are practically impossible."
+  - id: "A-3"
+    description: "The PC already runs the autopilot watcher from the previous feature."
