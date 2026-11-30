@@ -6,6 +6,12 @@ confluence:
 asr:
   backend: local
 
+processing:
+  mode: local
+  # mode: remote  # laptop only records; the PC processes imported jobs
+  # remote_host: pc
+  # remote_root: D:/Pet/keepmeet
+
 whisper:
   model: medium
   compute_type: int8

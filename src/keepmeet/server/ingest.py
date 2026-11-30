@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import msgraph
+from ..config import load_config
 from .jobs import run_job
 from .storage import UPLOADS_DIR, create_job, update_job
 
@@ -97,7 +98,10 @@ def start_job_from_file(
             track_dest = dest.parent / track.name
             shutil.move(str(track), track_dest)
             record["tracks"][name] = str(track_dest)
+    remote = load_config().processing_mode == "remote"
+    if remote:
+        record["status"] = "awaiting_pc"
     create_job(job_id, record)
-    if run:
+    if run and not remote:
         run_job(job_id, str(dest), meeting_date)
     return job_id

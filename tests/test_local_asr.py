@@ -9,11 +9,18 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
-def env(monkeypatch, tmp_path):
-    monkeypatch.setenv("HF_TOKEN", "hf-test")
-    monkeypatch.delenv("DEEPINFRA_API_KEY", raising=False)
+def env(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DEEPINFRA_API_KEY", raising=False)
+    monkeypatch.setenv("HF_TOKEN", "hf-test")
     return tmp_path
+
+
+def _load(tmp_path: Path, text: str | None) -> Config:
+    path = str(tmp_path / "config.yaml")
+    if text is not None:
+        Path(path).write_text(text, encoding="utf-8")
+    return load_config(env_path=str(tmp_path / "missing.env"), yaml_path=path)
 
 
 def _load(tmp_path: Path, text: str | None) -> Config:
@@ -115,8 +122,9 @@ def test_hf_token_checked_before_backend(env, monkeypatch):
 # Dataclass shape: asr_backend is the last field, default "local"
 def test_config_asr_backend_last_field_with_default():
     fields = __import__("dataclasses").fields(Config)
-    assert fields[-1].name == "asr_backend"
-    assert fields[-1].default == "local"
+    names = [f.name for f in fields]
+    assert names[-4:] == ["asr_backend", "processing_mode", "remote_host", "remote_root"]
+    assert fields[names.index("asr_backend")].default == "local"
 
 
 # config.yaml.example has asr.backend: local and keeps whisper block
