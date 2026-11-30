@@ -116,14 +116,14 @@ def _kind(argv):
         return "echo"
     if last.startswith("mkdir -p"):
         return "mkdir"
-    if last.startswith("mv "):
+    if last.startswith("mv ") or last.startswith("rm -rf "):
         return "mv"
     return "other"
 
 
 def _mv_cmd(job_id):
     return (
-        f"mv '{REMOTE}/{job_id}.partial' '{REMOTE}/{job_id}' && "
+        f"rm -rf '{REMOTE}/{job_id}' && mv '{REMOTE}/{job_id}.partial' '{REMOTE}/{job_id}' && "
         f"'{ROOT}/.venv/Scripts/keepmeet.exe' import-job '{REMOTE}/{job_id}'"
     )
 
