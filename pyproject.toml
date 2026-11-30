@@ -8,6 +8,7 @@ version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = [
     "whisperx @ git+https://github.com/m-bain/whisperX.git",
+    "faster-whisper>=1.0",
     "click>=8.1",
     "requests>=2.31",
     "pyyaml>=6.0",
