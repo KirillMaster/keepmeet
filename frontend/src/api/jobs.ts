@@ -1,8 +1,22 @@
 import { apiFetch } from "./client"
 
+export type JobStatus =
+  | "pending"
+  | "processing"
+  | "reformatting"
+  | "completed"
+  | "failed"
+  | "awaiting_pc"
+  | "sent_to_pc"
+
+export const REMOTE_STATUS_LABEL: Partial<Record<JobStatus, string>> = {
+  awaiting_pc: "Waiting for PC",
+  sent_to_pc: "Sent to PC",
+}
+
 export interface JobSummary {
   job_id: string
-  status: string
+  status: JobStatus
   title: string
   meeting_date: string
   language: string | null
@@ -13,7 +27,7 @@ export interface JobSummary {
 
 export interface JobDetail {
   job_id: string
-  status: string
+  status: JobStatus
   stage: string | null
   error: string | null
   title: string

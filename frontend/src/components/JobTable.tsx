@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
-import type { JobSummary } from "@/api/jobs"
+import { REMOTE_STATUS_LABEL, type JobSummary } from "@/api/jobs"
 import { ChevronRight, Loader2 } from "lucide-react"
 
 const PUBLISH_LABEL: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
@@ -23,6 +23,8 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
   pending: "outline",
   failed: "destructive",
   reformatting: "secondary",
+  awaiting_pc: "outline",
+  sent_to_pc: "outline",
 }
 
 export function JobTable({ jobs }: { jobs: JobSummary[] }) {
@@ -54,7 +56,7 @@ export function JobTable({ jobs }: { jobs: JobSummary[] }) {
               <span className="text-sm font-medium truncate">{job.title}</span>
               <Badge variant={STATUS_VARIANT[job.status] ?? "outline"}>
                 {job.status === "processing" && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
-                {job.status}
+                {REMOTE_STATUS_LABEL[job.status] ?? job.status}
               </Badge>
               {job.status === "completed" && job.publish_status && PUBLISH_LABEL[job.publish_status] && (
                 <Badge variant={PUBLISH_LABEL[job.publish_status].variant}>

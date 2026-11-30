@@ -22,6 +22,7 @@ import {
   retryJob,
   retranscribeJob,
   reformatJob,
+  REMOTE_STATUS_LABEL,
   type JobDetail,
 } from "@/api/jobs"
 import { AlertCircle, Trash2, ArrowLeft, Calendar, Languages, RotateCcw, AudioLines } from "lucide-react"
@@ -187,8 +188,8 @@ export function JobDetailPage() {
               </span>
             </div>
           </div>
-          <Badge variant={job.status === "failed" ? "destructive" : job.status === "completed" ? "default" : "secondary"}>
-            {job.status}
+          <Badge variant={job.status in REMOTE_STATUS_LABEL ? "outline" : job.status === "failed" ? "destructive" : job.status === "completed" ? "default" : "secondary"}>
+            {REMOTE_STATUS_LABEL[job.status] ?? job.status}
           </Badge>
         </div>
       </div>
