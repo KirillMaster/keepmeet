@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 
 
 ASR_BACKENDS = ("local", "deepinfra")
+PROCESSING_MODES = ("local", "remote")
 
 
 class ConfigError(Exception):
@@ -30,6 +31,9 @@ class Config:
     teams_poll_interval: int
     teams_recordings_folder: str
     asr_backend: str = "local"
+    processing_mode: str = "local"
+    remote_host: str = "pc"
+    remote_root: str = "D:/Pet/keepmeet"
 
 
 def load_config(
@@ -60,6 +64,13 @@ def load_config(
             f"Invalid asr.backend {asr_backend!r}; allowed values: {', '.join(ASR_BACKENDS)}"
         )
 
+    processing = cfg.get("processing") or {}
+    processing_mode = str(processing.get("mode") or "local").strip().lower()
+    if processing_mode not in PROCESSING_MODES:
+        raise ConfigError(
+            f"Invalid processing.mode {processing_mode!r}; allowed values: {', '.join(PROCESSING_MODES)}"
+        )
+
     deepinfra_api_key = os.getenv("DEEPINFRA_API_KEY", "")
     if asr_backend == "deepinfra" and not deepinfra_api_key:
         raise ConfigError("DEEPINFRA_API_KEY is required in .env for transcription")
@@ -80,4 +91,7 @@ def load_config(
         teams_poll_interval=int(teams.get("poll_interval_seconds", 300)),
         teams_recordings_folder=teams.get("recordings_folder", "Recordings"),
         asr_backend=asr_backend,
+        processing_mode=processing_mode,
+        remote_host=str(processing.get("remote_host") or "pc").strip(),
+        remote_root=str(processing.get("remote_root") or "D:/Pet/keepmeet").strip(),
     )

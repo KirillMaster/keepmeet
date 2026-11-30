@@ -24,6 +24,9 @@ AUTO_SOURCES = ("teams-auto", "teams-chat", "teams-shared", "local-recorder")
 
 logger = logging.getLogger(__name__)
 
+_running: set[str] = set()
+_running_lock = threading.Lock()
+
 
 class JobDeleted(Exception):
     pass
@@ -119,19 +122,58 @@ def run_job(job_id: str, audio_path: str, meeting_date: str,
             num_speakers: int | None = None,
             min_speakers: int | None = None,
             max_speakers: int | None = None):
+    with _running_lock:
+        _running.add(job_id)
     thread = threading.Thread(
         target=_process,
         args=(job_id, audio_path, meeting_date),
         kwargs={"num_speakers": num_speakers, "min_speakers": min_speakers, "max_speakers": max_speakers},
         daemon=True,
     )
-    thread.start()
+    try:
+        thread.start()
+    except BaseException:
+        with _running_lock:
+            _running.discard(job_id)
+        raise
+
+
+def start_pending(job_id: str) -> bool:
+    with _running_lock:
+        if job_id in _running:
+            return False
+    job = read_job(job_id)
+    audio = (job or {}).get("audio_path")
+    if not job or job.get("status") != "pending" or not audio or not os.path.exists(audio):
+        return False
+    with _running_lock:
+        if job_id in _running:
+            return False
+        _running.add(job_id)
+    try:
+        run_job(job_id, audio, job["meeting_date"])
+    except BaseException:
+        with _running_lock:
+            _running.discard(job_id)
+        raise
+    return True
 
 
 def _process(job_id: str, audio_path: str, meeting_date: str,
              num_speakers: int | None = None,
              min_speakers: int | None = None,
              max_speakers: int | None = None):
+    try:
+        _process_job(job_id, audio_path, meeting_date, num_speakers, min_speakers, max_speakers)
+    finally:
+        with _running_lock:
+            _running.discard(job_id)
+
+
+def _process_job(job_id: str, audio_path: str, meeting_date: str,
+                 num_speakers: int | None = None,
+                 min_speakers: int | None = None,
+                 max_speakers: int | None = None):
     try:
         config = load_config()
         settings = load_settings(config)

@@ -32,7 +32,7 @@ from ..speaker_profiles import (
 )
 from ..transcriber import TranscriptResult, format_raw_transcript
 from .ingest import parse_recording_filename, start_job_from_drive_item
-from .jobs import build_notes, publish_meta, run_job
+from .jobs import build_notes, publish_meta, run_job, start_pending
 from .models import (
     ConfigResponse,
     ConfluenceAuthRequest,
@@ -384,6 +384,15 @@ def retry_job(job_id: str):
     update_job(job_id, status="pending", stage=None, error=None)
     run_job(job_id, audio, job["meeting_date"])
     return {"ok": True, "mode": "full"}
+
+
+@router.post("/jobs/{job_id}/process")
+def process_job(job_id: str):
+    if not read_job(job_id):
+        raise HTTPException(status_code=404, detail="Job not found")
+    if not start_pending(job_id):
+        raise HTTPException(status_code=409, detail="Job is not pending or is already running")
+    return {"ok": True}
 
 
 BUSY_STATUSES = ("pending", "processing", "reformatting")
