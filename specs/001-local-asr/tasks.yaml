@@ -13,7 +13,7 @@ tasks:
     steps:
       - order: 1
         action: "Write failing tests"
-        detail: "tests/test_local_asr.py: load_config with no asr section and no DEEPINFRA_API_KEY -> asr_backend == 'local', no error; with asr.backend: deepinfra and no key -> ConfigError mentioning DEEPINFRA_API_KEY; invalid value -> ConfigError. Use tmp_path config.yaml and monkeypatch env (HF_TOKEN set). Check load_config signature in src/keepmeet/config.py for how the yaml path is passed."
+        detail: "Create new file tests/test_local_asr.py: load_config with no asr section and no DEEPINFRA_API_KEY -> asr_backend == 'local', no error; with asr.backend: deepinfra and no key -> ConfigError mentioning DEEPINFRA_API_KEY; invalid value -> ConfigError. Use tmp_path config.yaml and monkeypatch env (HF_TOKEN set). Check load_config signature in src/keepmeet/config.py for how the yaml path is passed."
       - order: 2
         action: "Implement"
         detail: "src/keepmeet/config.py: add field asr_backend: str = 'local' to Config dataclass (with default, placed after required fields); parse cfg.get('asr', {}).get('backend', 'local'); validate in {'local','deepinfra'}; raise missing-key ConfigError only for deepinfra. Add `asr:\\n  backend: local` with comment-free example to config.yaml.example."
