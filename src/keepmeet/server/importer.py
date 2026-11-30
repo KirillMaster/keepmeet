@@ -2,7 +2,7 @@ import json
 import shutil
 from pathlib import Path, PureWindowsPath
 
-from . import storage
+from .storage import JOBS_DIR, UPLOADS_DIR
 
 
 class ImportError_(Exception):
@@ -35,7 +35,8 @@ def import_job_dir(src: Path) -> str:
     data = _load_job(src)
     job_id = data["job_id"]
 
-    existing = storage.read_job(job_id)
+    job_file = JOBS_DIR / f"{job_id}.json"
+    existing = json.loads(job_file.read_text(encoding="utf-8")) if job_file.exists() else None
     if existing is not None and existing.get("status") != "awaiting_pc":
         shutil.rmtree(src)
         return job_id
@@ -44,7 +45,7 @@ def import_job_dir(src: Path) -> str:
     if missing:
         raise ImportError_(f"missing files in {src}: {', '.join(missing)}")
 
-    dest = storage.UPLOADS_DIR / job_id
+    dest = UPLOADS_DIR / job_id
     dest.mkdir(parents=True, exist_ok=True)
     for item in src.iterdir():
         if item.name != "job.json":
@@ -55,6 +56,7 @@ def import_job_dir(src: Path) -> str:
     if data.get("tracks"):
         data["tracks"] = {k: str(dest / _basename(v)) for k, v in data["tracks"].items()}
     data.update(status="pending", stage=None, error=None, imported_from=data.get("device"))
-    storage.create_job(job_id, data)
+    JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    job_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     shutil.rmtree(src)
     return job_id
