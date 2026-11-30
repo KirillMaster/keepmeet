@@ -115,8 +115,9 @@ def test_hf_token_checked_before_backend(env, monkeypatch):
 # Dataclass shape: asr_backend is the last field, default "local"
 def test_config_asr_backend_last_field_with_default():
     fields = __import__("dataclasses").fields(Config)
-    assert fields[-1].name == "asr_backend"
-    assert fields[-1].default == "local"
+    names = [f.name for f in fields]
+    assert names[-4:] == ["asr_backend", "processing_mode", "remote_host", "remote_root"]
+    assert fields[names.index("asr_backend")].default == "local"
 
 
 # config.yaml.example has asr.backend: local and keeps whisper block

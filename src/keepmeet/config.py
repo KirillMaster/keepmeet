@@ -36,6 +36,19 @@ class Config:
     remote_root: str = "D:/Pet/keepmeet"
 
 
+def _processing_mode(processing: dict) -> str:
+    mode = str(processing.get("mode") or "local").strip().lower()
+    if mode not in PROCESSING_MODES:
+        raise ConfigError(
+            f"Invalid processing.mode {mode!r}; allowed values: {', '.join(PROCESSING_MODES)}"
+        )
+    return mode
+
+
+def _processing_text(processing: dict, key: str, default: str) -> str:
+    return str(processing.get(key) or default).strip()
+
+
 def load_config(
     env_path: str | None = None,
     yaml_path: str | None = None,
@@ -65,11 +78,7 @@ def load_config(
         )
 
     processing = cfg.get("processing") or {}
-    processing_mode = str(processing.get("mode") or "local").strip().lower()
-    if processing_mode not in PROCESSING_MODES:
-        raise ConfigError(
-            f"Invalid processing.mode {processing_mode!r}; allowed values: {', '.join(PROCESSING_MODES)}"
-        )
+    processing_mode = _processing_mode(processing)
 
     deepinfra_api_key = os.getenv("DEEPINFRA_API_KEY", "")
     if asr_backend == "deepinfra" and not deepinfra_api_key:
@@ -92,6 +101,6 @@ def load_config(
         teams_recordings_folder=teams.get("recordings_folder", "Recordings"),
         asr_backend=asr_backend,
         processing_mode=processing_mode,
-        remote_host=str(processing.get("remote_host") or "pc").strip(),
-        remote_root=str(processing.get("remote_root") or "D:/Pet/keepmeet").strip(),
+        remote_host=_processing_text(processing, "remote_host", "pc"),
+        remote_root=_processing_text(processing, "remote_root", "D:/Pet/keepmeet"),
     )

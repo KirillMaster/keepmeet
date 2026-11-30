@@ -36,6 +36,11 @@ def _minus_self(count: int | None) -> int | None:
     return None if count is None else max(1, count - 1)
 
 
+def _existing_tracks(job: dict) -> tuple[str | None, str | None]:
+    tracks = {k: v for k, v in (job.get("tracks") or {}).items() if v and os.path.exists(v)}
+    return tracks.get("system"), tracks.get("mic")
+
+
 def _roster(config, my_name: str) -> list[str]:
     from ..formatter import SPEAKER_LABEL_RE
     from ..speaker_profiles import list_profiles
@@ -177,11 +182,7 @@ def _process_job(job_id: str, audio_path: str, meeting_date: str,
     try:
         config = load_config()
         settings = load_settings(config)
-        job = read_job(job_id) or {}
-        tracks = {
-            k: v for k, v in (job.get("tracks") or {}).items() if v and os.path.exists(v)
-        }
-        system_track, mic_track = tracks.get("system"), tracks.get("mic")
+        system_track, mic_track = _existing_tracks(read_job(job_id) or {})
         if system_track and mic_track:
             num_speakers = _minus_self(num_speakers)
             min_speakers = _minus_self(min_speakers)
