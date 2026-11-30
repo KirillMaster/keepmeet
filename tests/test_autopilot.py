@@ -14,6 +14,7 @@ class FakeDeps:
         self.in_call_v = in_call
         self.up_v = up
         self.busy_v = busy
+        self.manual_v = False
         self.pending = list(pending)
         self.shipped = list(shipped)
         self.starts = 0
@@ -28,6 +29,9 @@ class FakeDeps:
 
     def busy(self):
         return self.busy_v
+
+    def manual_session(self):
+        return self.manual_v
 
     def start(self):
         self.starts += 1
@@ -153,6 +157,31 @@ def test_existing_busy_blocks_idle_stop():
 
 
 # U5: main() loads config via keepmeet.config.load_config and wires remote.ship_waiting
+# Regression 2026-11-30: stale idle timer from a previous call killed a fresh manual recording
+def test_stale_idle_timer_reset_while_down():
+    deps = FakeDeps(in_call=True, up=True)
+    state = new_state()
+    autopilot.step(state, 1000.0, deps, cfg("local"))
+    deps.in_call_v = False
+    autopilot.step(state, 1100.0, deps, cfg("local"))
+    deps.up_v = False
+    autopilot.step(state, 1200.0, deps, cfg("local"))
+    deps.up_v = True
+    autopilot.step(state, 5000.0, deps, cfg("local"))
+    assert deps.stops == 0
+
+
+def test_manual_session_marker_blocks_idle_stop():
+    deps = FakeDeps(in_call=True, up=True)
+    state = new_state()
+    autopilot.step(state, 1000.0, deps, cfg("local"))
+    deps.in_call_v = False
+    deps.manual_v = True
+    for t in (1100.0, 1500.0, 2000.0):
+        autopilot.step(state, t, deps, cfg("local"))
+    assert deps.stops == 0
+
+
 def test_main_loads_config_and_wires_ship_waiting():
     src = (ROOT / "tools" / "autopilot.py").read_text(encoding="utf-8")
     assert "load_config" in src

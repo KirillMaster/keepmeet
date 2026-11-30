@@ -79,6 +79,10 @@ def busy() -> bool:
     return any(j.get("status") in BUSY for j in jobs)
 
 
+def manual_session() -> bool:
+    return (ROOT / "data" / ".meeting-skill").exists()
+
+
 def pending_jobs() -> list[str]:
     out = []
     for f in sorted((ROOT / "data" / "jobs").glob("*.json")):
@@ -125,9 +129,11 @@ def step(state: State, now: float, deps, cfg) -> None:
         state.had_call = True
         state.idle_since = None
     _maybe_start(state, now, deps, cfg, in_call, up)
+    if not up:
+        state.idle_since = None
     if in_call or not (up and state.had_call):
         return
-    if deps.busy():
+    if deps.busy() or deps.manual_session():
         state.idle_since = None
     elif state.idle_since is None:
         state.idle_since = now
@@ -143,6 +149,7 @@ class RealDeps:
     stop = staticmethod(stop)
     busy = staticmethod(busy)
     pending_jobs = staticmethod(pending_jobs)
+    manual_session = staticmethod(manual_session)
     ship_waiting = staticmethod(ship_waiting)
 
     @staticmethod
