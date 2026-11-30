@@ -9,11 +9,18 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
-def env(monkeypatch, tmp_path):
-    monkeypatch.setenv("HF_TOKEN", "hf-test")
-    monkeypatch.delenv("DEEPINFRA_API_KEY", raising=False)
+def env(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DEEPINFRA_API_KEY", raising=False)
+    monkeypatch.setenv("HF_TOKEN", "hf-test")
     return tmp_path
+
+
+def _load(tmp_path: Path, text: str | None) -> Config:
+    path = str(tmp_path / "config.yaml")
+    if text is not None:
+        Path(path).write_text(text, encoding="utf-8")
+    return load_config(env_path=str(tmp_path / "missing.env"), yaml_path=path)
 
 
 def _load(tmp_path: Path, text: str | None) -> Config:
