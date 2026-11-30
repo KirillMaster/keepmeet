@@ -184,6 +184,27 @@ def teams_status():
         click.echo(f"Tracked recordings: {len(processed)} ({len(ingested)} ingested as jobs)")
 
 
+@cli.command("import-job")
+@click.argument("directory", type=click.Path(exists=True, file_okay=False))
+def import_job(directory):
+    import requests
+
+    from .server.importer import ImportError_, import_job_dir
+
+    try:
+        job_id = import_job_dir(Path(directory))
+    except (ImportError_, OSError) as e:
+        raise click.ClickException(str(e))
+
+    started = False
+    try:
+        resp = requests.post(f"http://127.0.0.1:6070/api/jobs/{job_id}/process", timeout=5)
+        started = resp.status_code == 200
+    except requests.RequestException:
+        pass
+    click.echo(f"imported {job_id}" + (" started" if started else ""))
+
+
 @cli.command()
 @click.option("--no-browser", is_flag=True, help="Do not open the web UI in a browser")
 def app(no_browser):
