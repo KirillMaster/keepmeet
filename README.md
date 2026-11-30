@@ -165,7 +165,7 @@ flowchart LR
 |---|---|---|
 | Voice activity detection | Local CPU | Silero VAD finds speech and drops silence, so you only transcribe what was said |
 | Language detection | Local GPU | faster-whisper `medium` picks the language of every ~30-second window |
-| Transcription | [DeepInfra](https://deepinfra.com) | Whisper large-v3, with your names and vocabulary as a prompt; runs in parallel with diarization |
+| Transcription | Local GPU (default) or [DeepInfra](https://deepinfra.com) | Whisper large-v3, with your names and vocabulary as a prompt; local runs before diarization, DeepInfra runs in parallel with it |
 | Diarization | Local GPU | pyannote 3.1 clusters speech by voice; a 4 GB GPU is enough |
 | Speaker identification | Local + Claude | Voice embeddings are matched against saved profiles, then conversation cues fill the gaps |
 | Notes | [Claude Code](https://claude.ai/code) CLI | Writes notes in the chosen format, always in English |
@@ -179,7 +179,7 @@ flowchart LR
 - Node.js 20+
 - An NVIDIA GPU is recommended (CPU works, just slower)
 - [Claude Code](https://claude.ai/code) installed and signed in (the `claude` command)
-- A [DeepInfra](https://deepinfra.com) API key
+- A [DeepInfra](https://deepinfra.com) API key, only if you set `asr.backend: deepinfra`
 - A [Hugging Face](https://huggingface.co) token, after accepting the terms of [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1) and [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0)
 
 ### Install
@@ -201,7 +201,7 @@ Fill in `.env`:
 
 ```ini
 HF_TOKEN=hf_...
-DEEPINFRA_API_KEY=...
+DEEPINFRA_API_KEY=...   # only for asr.backend: deepinfra
 ```
 
 > [!TIP]
@@ -261,7 +261,7 @@ What leaves your machine:
 
 | Service | What is sent |
 |---|---|
-| DeepInfra | Speech segments of the audio, for transcription |
+| DeepInfra | Speech segments of the audio, for transcription, only with `asr.backend: deepinfra` |
 | Anthropic, through Claude Code | The transcript, for speaker naming and notes |
 | Confluence | The notes, only when you publish |
 | Hugging Face | Nothing; it only serves the model downloads |
@@ -278,6 +278,20 @@ The Confluence token is encrypted with Windows DPAPI and only works for your Win
 | `.env` | Secrets: `HF_TOKEN`, `DEEPINFRA_API_KEY`, and optionally `CONFLUENCE_*` and `GRAPH_*` |
 | `config.yaml` | Base settings; see `config.yaml.example` |
 | Settings page | Everything else: recording, transcription languages and vocabulary, knowledge folder, Confluence target, Teams cloud sources, publish mode |
+
+### Local transcription
+
+```yaml
+asr:
+  backend: local
+```
+
+Or `backend: deepinfra` for cloud transcription. `local` is the default.
+
+- `DEEPINFRA_API_KEY` is needed only for `backend: deepinfra`; local mode starts and runs without it.
+- Local mode uses faster-whisper large-v3 with `int8_float16`; an 8 GB NVIDIA GPU is enough. Transcription and diarization run one after the other, never together.
+- Without a usable GPU it falls back to the CPU, and `keepmeet check` prints `[WARN] Local ASR: faster-whisper on cpu (slow)`.
+- On first run the model downloads into the Hugging Face cache (`~/.cache/huggingface`, or `HF_HOME`).
 
 Teams cloud recordings need a small Entra app registration. See [docs/teams-setup.md](docs/teams-setup.md).
 

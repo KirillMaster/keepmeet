@@ -17,6 +17,7 @@ from .asr.audio import (
 )
 from .asr.diarization import diarize, load_embedding_inference
 from .asr.language import detect_window_languages
+from .asr.local import LocalWhisper
 from .asr.vad import speech_regions
 from .config import Config
 from .self_voice import detect_self_regions
@@ -87,13 +88,24 @@ def suggested_terms(config: Config) -> list[str]:
     return from_system + harvested
 
 
-def _transcribe_chunk(samples, chunk: chunking.Chunk, options: TranscriptionOptions, api_key: str) -> list[dict]:
+def _deepinfra_fn(api_key: str, model: str):
+    cache: dict = {}
+
+    def transcribe_fn(audio, language, prompt):
+        if cache.get("audio") is not audio:
+            cache["audio"] = audio
+            cache["wav"] = to_wav_bytes(audio)
+        return deepinfra.transcribe(cache["wav"], api_key, model, language, prompt)
+
+    return transcribe_fn
+
+
+def _transcribe_chunk(samples, chunk: chunking.Chunk, options: TranscriptionOptions, transcribe_fn) -> list[dict]:
     audio, time_map = chunking.render(samples, chunk.spans)
-    wav = to_wav_bytes(audio)
     results = {}
     for language in chunk.candidates:
         prompt = vocabulary.build_prompt(options.names, options.terms, language)
-        results[language] = deepinfra.transcribe(wav, api_key, options.model, language, prompt)
+        results[language] = transcribe_fn(audio, language, prompt)
     language = max(results, key=lambda lang: results[lang]["score"])
     if chunk.ambiguous:
         logger.info(
@@ -140,6 +152,54 @@ def _language_shares(words: list[dict]) -> dict[str, float]:
     return {lang: round(s / total, 3) for lang, s in seconds.most_common()}
 
 
+def _diarize(samples, config, speakers, system_track, mic_track, diarize_samples=None):
+    num_speakers, min_speakers, max_speakers = speakers
+    if diarize_samples is None:
+        diarize_samples = load_samples(system_track) if system_track else samples
+    self_regions = detect_self_regions(load_samples(mic_track), diarize_samples) if mic_track and system_track else []
+    return diarize(
+        as_waveform(diarize_samples), config.hf_token, self_regions,
+        num_speakers, min_speakers, max_speakers,
+    )
+
+
+def _run_local(samples, chunks, options, config, stage, speakers, system_track, mic_track):
+    try:
+        with LocalWhisper(options.model) as asr:
+            words = [w for c in chunks for w in _transcribe_chunk(samples, c, options, asr.transcribe)]
+    except TranscriptionError:
+        raise
+    except Exception as e:
+        raise TranscriptionError(f"Local transcription failed: {e}") from e
+    stage("diarizing")
+    try:
+        turns = _diarize(samples, config, speakers, system_track, mic_track)
+    except Exception as e:
+        raise TranscriptionError(f"Diarization failed: {e}") from e
+    return words, turns
+
+
+def _run_deepinfra(samples, chunks, options, config, stage, speakers, system_track, mic_track):
+    diarize_samples = load_samples(system_track) if system_track else samples
+    with ThreadPoolExecutor(max_workers=PARALLEL_REQUESTS) as pool:
+        futures = [
+            pool.submit(_transcribe_chunk, samples, chunk, options, _deepinfra_fn(config.deepinfra_api_key, options.model))
+            for chunk in chunks
+        ]
+        stage("diarizing")
+        try:
+            turns = _diarize(samples, config, speakers, system_track, mic_track, diarize_samples)
+        except Exception as e:
+            for f in futures:
+                f.cancel()
+            raise TranscriptionError(f"Diarization failed: {e}") from e
+        try:
+            words = [w for f in futures for w in f.result()]
+        except deepinfra.AsrError as e:
+            raise TranscriptionError(str(e)) from e
+    return words, turns
+
+
 def transcribe_audio(
     audio_path: str,
     config: Config,
@@ -165,27 +225,11 @@ def transcribe_audio(
     if not chunks:
         return TranscriptResult(segments=[], language=options.languages[0])
 
-    diarize_samples = load_samples(system_track) if system_track else samples
-    with ThreadPoolExecutor(max_workers=PARALLEL_REQUESTS) as pool:
-        futures = [
-            pool.submit(_transcribe_chunk, samples, chunk, options, config.deepinfra_api_key)
-            for chunk in chunks
-        ]
-        stage("diarizing")
-        try:
-            self_regions = detect_self_regions(load_samples(mic_track), diarize_samples) if mic_track and system_track else []
-            turns = diarize(
-                as_waveform(diarize_samples), config.hf_token, self_regions,
-                num_speakers, min_speakers, max_speakers,
-            )
-        except Exception as e:
-            for f in futures:
-                f.cancel()
-            raise TranscriptionError(f"Diarization failed: {e}") from e
-        try:
-            words = [w for f in futures for w in f.result()]
-        except deepinfra.AsrError as e:
-            raise TranscriptionError(str(e)) from e
+    run = _run_local if config.asr_backend == "local" else _run_deepinfra
+    words, turns = run(
+        samples, chunks, options, config, stage,
+        (num_speakers, min_speakers, max_speakers), system_track, mic_track,
+    )
 
     words.sort(key=lambda w: w["start"])
     shares = _language_shares(words)
