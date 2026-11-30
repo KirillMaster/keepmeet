@@ -4,7 +4,7 @@
 
 # Feature Specification: Local speech transcription on the user's GPU
 
-**Branch**: `001-local-asr` | **Created**: 2026-11-30 | **Status**: Ready
+**Branch**: `001-local-asr` | **Created**: 2026-11-30 | **Status**: Clarified
 
 **Input**: Локальная транскрипция в keepmeet (D:\Pet\keepmeet): заменить/дополнить DeepInfra Whisper large-v3 на локальный faster-whisper large-v3 на GPU (RTX 3070, 8 ГБ VRAM). Требования: выбор бэкенда в config.yaml (asr.backend: local|deepinfra, по умолчанию local); DEEPINFRA_API_KEY становится необязательным при local; качество не хуже — та же модель large-v3, compute_type int8_float16, передаётся тот же prompt (имена+vocabulary) как initial_prompt и язык чанка; сохраняется текущий формат результата (слова с таймстемпами, маппинг таймстемпов, cleanup); чанки транскрибируются последовательно одной загруженной моделью (модель грузится один раз на job и выгружается после, освобождая VRAM); не запускать локальную транскрипцию параллельно с pyannote-диаризацией, чтобы влезть в 8 ГБ; keepmeet check показывает активный бэкенд и не требует DeepInfra ключ при local; тесты на выбор бэкенда и формат результата (без GPU — мок модели). Возможность повторно обработать уже записанный митинг (существующий reprocess) должна работать с новым бэкендом.
 
@@ -33,7 +33,7 @@ After a recorded meeting ends, the user gets the same transcript and notes as be
 - [ ] `AC-1` A meeting is fully processed in local mode with no cloud speech key present.
 - [ ] `AC-2` The transcript has the same structure (words with source-recording timestamps, language per word, cleanup applied) as in cloud mode.
 - [ ] `AC-3` Participant names and vocabulary hints are used by local recognition just as in cloud mode.
-- [ ] `AC-NFR-1` Performance and failure: a 15-minute meeting is processed locally in under 5 minutes on an 8 GB GPU, and a recognition failure (e.g. GPU out of memory) marks the job failed with a clear message while keeping the recording for re-processing.
+- [ ] `AC-8` Performance and failure: a 15-minute meeting is processed locally in under 5 minutes on an 8 GB GPU, and a recognition failure (e.g. GPU out of memory) marks the job failed with a clear message while keeping the recording for re-processing.
 
 **Test Scenarios**:
 

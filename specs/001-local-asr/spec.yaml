@@ -34,7 +34,7 @@ user_stories:
       - id: "AC-3"
         description: "Participant names and vocabulary hints are used by local recognition just as in cloud mode."
         done: false
-      - id: "AC-NFR-1"
+      - id: "AC-8"
         description: "Performance and failure: a 15-minute meeting is processed locally in under 5 minutes on an 8 GB GPU, and a recognition failure (e.g. GPU out of memory) marks the job failed with a clear message while keeping the recording for re-processing."
         done: false
     test_scenarios:
