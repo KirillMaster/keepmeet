@@ -1,0 +1,166 @@
+feature: "Local speech transcription on the user's GPU"
+tasks:
+  - id: "T001"
+    title: "Add asr.backend config with optional DeepInfra key"
+    description: "Extend Config with asr_backend ('local'|'deepinfra', default 'local') read from config.yaml key asr.backend; require DEEPINFRA_API_KEY only when backend is deepinfra."
+    context: "Local users must be able to start the app without a cloud key; cloud users keep the current strict check."
+    story_ref: "US2"
+    requirement_refs: ["FR-001", "FR-002"]
+    depends_on: []
+    parallelizable: false
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Write failing tests"
+        detail: "tests/test_local_asr.py: load_config with no asr section and no DEEPINFRA_API_KEY -> asr_backend == 'local', no error; with asr.backend: deepinfra and no key -> ConfigError mentioning DEEPINFRA_API_KEY; invalid value -> ConfigError. Use tmp_path config.yaml and monkeypatch env (HF_TOKEN set). Check load_config signature in src/keepmeet/config.py for how the yaml path is passed."
+      - order: 2
+        action: "Implement"
+        detail: "src/keepmeet/config.py: add field asr_backend: str = 'local' to Config dataclass (with default, placed after required fields); parse cfg.get('asr', {}).get('backend', 'local'); validate in {'local','deepinfra'}; raise missing-key ConfigError only for deepinfra. Add `asr:\\n  backend: local` with comment-free example to config.yaml.example."
+    technical_notes:
+      - path: "src/keepmeet/config.py"
+        note: "Currently raises ConfigError when DEEPINFRA_API_KEY is empty (around line 53)."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "New config tests pass; existing tests pass."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["config.yaml without asr section", "no DEEPINFRA_API_KEY"]
+        when: "load_config()"
+        then: ["asr_backend is 'local'", "no exception"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T002"
+    title: "Implement local faster-whisper ASR module"
+    description: "Create src/keepmeet/asr/local.py with LocalWhisper context manager that loads a faster-whisper model once and returns chunk results in the same normalized dict shape as asr/deepinfra.transcribe."
+    context: "Core of local transcription; must keep the existing result shape so time mapping, ambiguous-language arbitration and cleanup are unchanged."
+    story_ref: "US1"
+    requirement_refs: ["FR-003", "FR-004", "FR-005", "FR-006"]
+    depends_on: []
+    parallelizable: true
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Write failing tests with a fake model"
+        detail: "tests/test_local_asr.py: monkeypatch LocalWhisper._create_model to return a fake whose transcribe(audio, **kw) records kwargs and returns (iter([seg]), info) where seg has .text, .avg_logprob, .tokens, .words=[w(.word ' Привет', .start 0.1, .end 0.4, .probability 0.9)]. Assert result keys segments/words/score/language/cost, words[0] == {'word':'Привет','raw':' Привет','start':0.1,'end':0.4}, kwargs include language, initial_prompt, word_timestamps=True; model created once for two transcribe calls; __exit__ drops model and calls free_gpu_memory (monkeypatch keepmeet.asr.local.free_gpu_memory)."
+      - order: 2
+        action: "Implement module"
+        detail: "class LocalWhisper(model_id: str): model name = model_id.split('/')[-1].removeprefix('whisper-') (e.g. 'openai/whisper-large-v3' -> 'large-v3', 'large-v3-turbo' kept); _create_model uses faster_whisper.WhisperModel(name, device='cuda' if torch.cuda.is_available() else 'cpu', compute_type='int8_float16' if cuda else 'int8') and logs a warning on CPU. transcribe(audio: np.ndarray float32 16k, language, prompt) -> dict: model.transcribe(audio, language=language, initial_prompt=prompt or None, word_timestamps=True, vad_filter=False, beam_size=5, condition_on_previous_text=False); materialize segments; segments -> {'text', 'avg_logprob', 'tokens', 'start', 'end'}; words -> {'word': w.word.strip(), 'raw': w.word, 'start', 'end'} skipping blank; score via deepinfra._confidence(segments); language=language; cost=None. __enter__/__exit__ like asr/language.LanguageDetector (set _model None, free_gpu_memory())."
+    technical_notes:
+      - path: "src/keepmeet/asr/language.py"
+        note: "Reference pattern for lazy WhisperModel load and free_gpu_memory on exit."
+      - path: "src/keepmeet/asr/deepinfra.py"
+        note: "_normalize/_confidence define the result shape to mirror."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Fake-model tests pass without GPU or network."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["fake model"]
+        when: "transcribe called twice in one with-block"
+        then: ["model created once", "result shape matches deepinfra normalized dict", "model released on exit"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T003"
+    title: "Route transcriber through the local backend"
+    description: "In transcriber.transcribe_audio, when config.asr_backend == 'local', transcribe all chunks sequentially inside one LocalWhisper block, release it, then run diarization; keep the deepinfra thread-pool path unchanged."
+    context: "Keeps peak VRAM under 8 GB by never holding ASR and pyannote at the same time."
+    story_ref: "US1"
+    requirement_refs: ["FR-005", "FR-006", "FR-007", "FR-009", "FR-010"]
+    depends_on: ["T001", "T002"]
+    parallelizable: false
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Refactor chunk transcription to accept a transcribe function"
+        detail: "src/keepmeet/transcriber.py: change _transcribe_chunk(samples, chunk, options, transcribe_fn) where transcribe_fn(audio_np, wav_bytes_factory?, language, prompt) — simplest: transcribe_fn(audio, language, prompt) -> dict; for deepinfra pass lambda audio, lang, prompt: deepinfra.transcribe(to_wav_bytes(audio), api_key, options.model, lang, prompt) (compute wav once per chunk by caching in closure if desired). Keep all post-processing identical."
+      - order: 2
+        action: "Add local branch"
+        detail: "If config.asr_backend == 'local': stage('transcribing'); with LocalWhisper(options.model) as asr: words = [w for c in chunks for w in _transcribe_chunk(samples, c, options, asr.transcribe)]; then stage('diarizing') and run the existing self_regions/diarize code (outside the with-block). Wrap local errors into TranscriptionError. Else: existing ThreadPoolExecutor path."
+      - order: 3
+        action: "Test"
+        detail: "tests/test_local_asr.py: monkeypatch transcriber internals (load_samples, _plan_chunks, _load_options, diarize, detect_self_regions, assign_speakers as needed — read transcribe_audio first) and LocalWhisper with a fake recording call order; assert all ASR calls happen before diarize is called and the fake was exited before diarize. Keep the test tolerant to the exact rest of the pipeline by stubbing heavy calls."
+    technical_notes:
+      - path: "src/keepmeet/transcriber.py"
+        note: "transcribe_audio currently submits chunks to ThreadPoolExecutor then diarizes concurrently."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Order test passes; existing tests pass; deepinfra path untouched in behaviour."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["asr_backend local", "fake LocalWhisper and fake diarize"]
+        when: "transcribe_audio runs"
+        then: ["all chunk ASR calls precede diarize", "LocalWhisper exited before diarize"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T004"
+    title: "Show ASR backend in keepmeet check"
+    description: "cli check prints '[OK] ASR backend: local' (or deepinfra) and only fails on a missing DeepInfra key when backend is deepinfra."
+    context: "The health check must not fail for local users and should tell which engine runs."
+    story_ref: "US2"
+    requirement_refs: ["FR-008"]
+    depends_on: ["T001"]
+    parallelizable: true
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Edit check command"
+        detail: "src/keepmeet/cli.py check: before the DeepInfra block print backend; wrap the DeepInfra key check in `if config and config.asr_backend == 'deepinfra'`; for local print '[OK] Local ASR: faster-whisper on cuda|cpu' using torch.cuda.is_available()."
+      - order: 2
+        action: "Test"
+        detail: "tests/test_local_asr.py: click.testing.CliRunner invoke check with monkeypatched load_config returning a local Config without key; assert 'ASR backend: local' in output and 'DEEPINFRA_API_KEY not set' not in output."
+    technical_notes:
+      - path: "src/keepmeet/cli.py"
+        note: "check command around lines 220-262."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "CLI test passes."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["local config without DeepInfra key"]
+        when: "keepmeet check"
+        then: ["shows ASR backend: local", "no DeepInfra failure line"]
+        verification: ["automated"]
+        level: "unit"
+
+  - id: "T005"
+    title: "Document local backend and run full suite"
+    description: "README configuration section mentions asr.backend (local default, deepinfra optional); run uv run pytest -q."
+    context: "Users of the fork need to know local is default and how to switch back."
+    story_ref: "US3"
+    requirement_refs: ["FR-001", "FR-010"]
+    depends_on: ["T003", "T004"]
+    parallelizable: false
+    entity_refs: []
+    contract_refs: []
+    steps:
+      - order: 1
+        action: "Update docs"
+        detail: "README.md: in Configuration section add a short 'Local transcription' subsection: asr.backend local|deepinfra, VRAM ~3 GB for large-v3 int8, DEEPINFRA_API_KEY only for deepinfra; update the 'Runs on' table row for Transcription to 'Local GPU (default) or DeepInfra'."
+      - order: 2
+        action: "Run tests"
+        detail: "uv run pytest -q from repo root; all green."
+    technical_notes:
+      - path: "README.md"
+        note: "Stage table and Privacy table mention DeepInfra."
+    acceptance_criteria:
+      - id: "AC-1"
+        description: "Full test suite passes; README updated."
+        done: false
+    test_scenarios:
+      - id: "TS-1"
+        given: ["all tasks done"]
+        when: "uv run pytest -q"
+        then: ["exit code 0"]
+        verification: ["automated"]
+        level: "integration"

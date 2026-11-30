@@ -1,0 +1,33 @@
+feature: "Local speech transcription on the user's GPU"
+branch: "001-local-asr"
+summary: "Add a local ASR backend (faster-whisper large-v3, int8_float16 on CUDA) returning the same chunk-result shape as asr/deepinfra.py, selected by config.yaml asr.backend (default local); in local mode transcriber runs chunks sequentially with one model per job, before diarization, and frees VRAM afterwards."
+
+technical_context:
+  language_version: "Python 3.12"
+  primary_dependencies:
+    - "faster-whisper (already a dependency, used by asr/language.py)"
+    - "torch 2.10 cu128"
+    - "pyannote.audio 3.1 (unchanged)"
+  storage: "N/A (existing data/jobs on filesystem)"
+  testing: "pytest (uv run pytest), models mocked"
+  target_platform: "Windows 11, NVIDIA RTX 3070 8 GB"
+  project_type: "single_project"
+  performance_goals: "15-minute meeting end-to-end under 5 minutes locally"
+  constraints: "Peak VRAM under 8 GB: ASR and diarization never resident at the same time"
+  scale_scope: "Single user, one job at a time"
+
+constitution_check:
+  - principle_id: "P1"
+    status: "pass"
+  - principle_id: "P2"
+    status: "pass"
+  - principle_id: "P3"
+    status: "pass"
+
+project_structure:
+  layout: "single_project"
+  description: "New module src/keepmeet/asr/local.py mirrors asr/deepinfra.py (transcribe -> normalized dict) with a LocalWhisper context manager (load once, free_gpu_memory on exit); backend selection in config.py (asr.backend, DEEPINFRA key optional when local); transcriber.py branches on backend (local: sequential chunks then diarize; deepinfra: unchanged thread pool); cli.py check prints backend; tests in tests/test_local_asr.py."
+  directories:
+    - "src/keepmeet/asr/"
+    - "src/keepmeet/"
+    - "tests/"
