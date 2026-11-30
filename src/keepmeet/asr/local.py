@@ -41,6 +41,9 @@ def _wrap_error(e: Exception):
     return TranscriptionError(f"Local transcription failed: {e}")
 
 
+_MODELS: dict = {}
+
+
 class LocalWhisper:
     def __init__(self, model_name: str, device: str | None = None):
         self.model_name = model_name.removeprefix("whisper-")
@@ -51,10 +54,11 @@ class LocalWhisper:
         return self
 
     def __exit__(self, *exc) -> None:
-        try:
-            self._model = None
-        finally:
-            free_gpu_memory()
+        # Destroying a CTranslate2 CUDA model after word-timestamp transcription aborts the
+        # whole process on Windows ("Fatal Python error: Aborted"), so the model is kept in
+        # _MODELS for the life of the process; only torch's cache is released for diarization.
+        self._model = None
+        free_gpu_memory()
 
     def _build(self):
         import torch
@@ -71,9 +75,11 @@ class LocalWhisper:
         )
 
     def _load(self):
-        if self._model is not None:
-            return self._model
-        self._model = self._build()
+        if self._model is None:
+            key = (self.model_name, self.device)
+            if key not in _MODELS:
+                _MODELS[key] = self._build()
+            self._model = _MODELS[key]
         return self._model
 
     def _run(self, audio: np.ndarray, language: str, prompt: str | None) -> dict:

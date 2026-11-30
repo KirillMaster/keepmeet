@@ -22,6 +22,24 @@ FRAMES_PER_BUFFER = 1024
 SOUND_RMS_THRESHOLD = 100
 
 
+
+def downmix_stereo(data: bytes, channels: int) -> bytes:
+    """WASAPI shared mode only opens a device with its native channel count (e.g. 8 for a 7.1
+    output); fold extra channels (FL FR FC LFE BL BR SL SR order) into stereo."""
+    import numpy as np
+
+    x = np.frombuffer(data, dtype=np.int16).reshape(-1, channels).astype(np.float32)
+    left, right = x[:, 0].copy(), x[:, 1].copy()
+    if channels > 2:
+        left += 0.707 * x[:, 2]
+        right += 0.707 * x[:, 2]
+    for i in range(4, channels, 2):
+        left += 0.707 * x[:, i]
+        if i + 1 < channels:
+            right += 0.707 * x[:, i + 1]
+    out = np.stack([left, right], axis=1)
+    return np.clip(out, -32768, 32767).astype(np.int16).tobytes()
+
 class RecorderError(Exception):
     pass
 
@@ -173,7 +191,8 @@ class AudioRecorder:
         import numpy as np
         import pyaudiowpatch as pa
 
-        channels = max(1, min(2, int(device["maxInputChannels"])))
+        native = max(1, int(device["maxInputChannels"]))
+        channels = min(2, native)
         rate = int(device["defaultSampleRate"])
         wf = wave.open(str(path), "wb")
         wf.setnchannels(channels)
@@ -181,6 +200,8 @@ class AudioRecorder:
         wf.setframerate(rate)
 
         def _callback(in_data, _frames, _time, _status):
+            if in_data and native > 2:
+                in_data = downmix_stereo(in_data, native)
             with self._lock:
                 if in_data:
                     wf.writeframes(in_data)
@@ -192,7 +213,7 @@ class AudioRecorder:
 
         stream = self._pa.open(
             format=pa.paInt16,
-            channels=channels,
+            channels=native,
             rate=rate,
             input=True,
             input_device_index=device["index"],
@@ -206,7 +227,7 @@ class AudioRecorder:
     def _open_silence(self, device: dict):
         import pyaudiowpatch as pa
 
-        channels = max(1, min(2, int(device["maxOutputChannels"])))
+        channels = max(1, int(device["maxOutputChannels"]))
         rate = int(device["defaultSampleRate"])
         frame_bytes = channels * 2
 

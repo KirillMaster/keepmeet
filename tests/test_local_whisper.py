@@ -239,14 +239,15 @@ def test_fr006_exit_releases_on_transcription_error(monkeypatch, reg):
     assert reg.free_calls == 1
 
 
-def test_fr006_new_with_block_reloads(monkeypatch, reg):
+# Model is cached per process: destroying a CTranslate2 CUDA model aborts the process on Windows.
+def test_fr006_new_with_block_reuses_cached_model(monkeypatch, reg):
     local = _local(monkeypatch, reg)
     asr = local.LocalWhisper("whisper-large-v3")
     with asr:
         asr.transcribe(AUDIO, "ru", None)
     with asr:
         asr.transcribe(AUDIO, "ru", None)
-    assert len(reg.models) == 2
+    assert len(reg.models) == 1
     assert reg.free_calls == 2
 
 
