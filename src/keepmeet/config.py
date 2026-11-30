@@ -6,6 +6,9 @@ import yaml
 from dotenv import load_dotenv
 
 
+ASR_BACKENDS = ("local", "deepinfra")
+
+
 class ConfigError(Exception):
     pass
 
@@ -26,6 +29,7 @@ class Config:
     teams_enabled: bool
     teams_poll_interval: int
     teams_recordings_folder: str
+    asr_backend: str = "local"
 
 
 def load_config(
@@ -50,8 +54,14 @@ def load_config(
     if not hf_token:
         raise ConfigError("HF_TOKEN is required in .env for pyannote diarization model access")
 
+    asr_backend = str((cfg.get("asr") or {}).get("backend") or "local").strip().lower()
+    if asr_backend not in ASR_BACKENDS:
+        raise ConfigError(
+            f"Invalid asr.backend {asr_backend!r}; allowed values: {', '.join(ASR_BACKENDS)}"
+        )
+
     deepinfra_api_key = os.getenv("DEEPINFRA_API_KEY", "")
-    if not deepinfra_api_key:
+    if asr_backend == "deepinfra" and not deepinfra_api_key:
         raise ConfigError("DEEPINFRA_API_KEY is required in .env for transcription")
 
     return Config(
@@ -69,4 +79,5 @@ def load_config(
         teams_enabled=bool(teams.get("enabled", True)),
         teams_poll_interval=int(teams.get("poll_interval_seconds", 300)),
         teams_recordings_folder=teams.get("recordings_folder", "Recordings"),
+        asr_backend=asr_backend,
     )

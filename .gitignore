@@ -16,3 +16,11 @@ frontend/dist/
 .claude/
 speaker_profiles/*/
 .pytest_cache/
+
+.coverage
+coverage.json
+.powerpuff-lizard.csv
+.powerpuff/
+.forge/
+.queue-run.log
+queue.yaml

@@ -3,6 +3,9 @@ confluence:
   space_key: "TEAM"
   parent_page_id: null
 
+asr:
+  backend: local
+
 whisper:
   model: medium
   compute_type: int8
