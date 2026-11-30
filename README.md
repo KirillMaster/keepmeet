@@ -295,6 +295,22 @@ Or `backend: deepinfra` for cloud transcription. `local` is the default.
 
 Teams cloud recordings need a small Entra app registration. See [docs/teams-setup.md](docs/teams-setup.md).
 
+### Recording on a laptop, processing on the PC
+
+On the laptop, hand recordings over to the PC (GPU) instead of transcribing locally:
+
+```yaml
+processing:
+  mode: remote
+  remote_host: pc
+  remote_root: D:/Pet/keepmeet
+```
+
+- Prerequisite: an ssh key login with the alias `pc` (`~/.ssh/config`) to the PC over Tailscale; `ssh pc echo ok` must work without a password.
+- Install autopilot on both devices (`powershell -File tools/autopilot-install.ps1`). The laptop autopilot ships waiting recordings to the PC at least once a minute, oldest first. The PC autopilot starts keepmeet when imported jobs are pending and stops it after the idle period.
+- Statuses on the laptop: `awaiting_pc` (recorded, PC not reached yet) and `sent_to_pc` (handed over; processing happens on the PC).
+- `tools/pc-ui.ps1` opens the PC interface in the laptop browser through a loopback-only ssh tunnel (nothing is exposed on the network): `powershell -File tools/pc-ui.ps1 [-RemoteHost pc] [-Port 16070]`.
+
 ## 🗂️ Project layout
 
 ```

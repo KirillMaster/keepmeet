@@ -5,15 +5,19 @@ import subprocess
 import sys
 import time
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from keepmeet.config import load_config  # noqa: E402
 from keepmeet.recorder import teams_using_mic  # noqa: E402
+from keepmeet.remote import ship_waiting  # noqa: E402
 
 API = "http://127.0.0.1:6070/api"
 POLL = 5
+SHIP_EVERY = 30
 IDLE_STOP = int(os.getenv("KEEPMEET_IDLE_STOP", "300"))
 BUSY = {"pending", "processing", "reformatting"}
 CREATE_NO_WINDOW = 0x08000000
@@ -55,7 +59,7 @@ def start():
         cwd=ROOT, creationflags=CREATE_NO_WINDOW | NEW_GROUP,
         stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
     )
-    log.info("call detected -> keepmeet started")
+    log.info("keepmeet started (call or pending job)")
 
 
 def stop():
@@ -74,30 +78,84 @@ def busy() -> bool:
     return any(j.get("status") in BUSY for j in jobs)
 
 
+def pending_jobs() -> list[str]:
+    out = []
+    for f in sorted((ROOT / "data" / "jobs").glob("*.json")):
+        try:
+            if json.loads(f.read_text(encoding="utf-8")).get("status") == "pending":
+                out.append(f.stem)
+        except Exception:
+            continue
+    return out
+
+
+@dataclass
+class State:
+    had_call: bool = False
+    idle_since: float | None = None
+    started_at: float = 0.0
+    last_ship: float = float("-inf")
+
+
+def _ship(state: State, now: float, deps, cfg) -> None:
+    if now - state.last_ship >= SHIP_EVERY:
+        state.last_ship = now
+        shipped = deps.ship_waiting(cfg)
+        if shipped:
+            log.info("shipped to PC: %s", ", ".join(shipped))
+
+
+def _maybe_start(state: State, now: float, deps, cfg, in_call: bool, up: bool) -> None:
+    wanted = in_call or (cfg.processing_mode == "local" and deps.pending_jobs())
+    if not wanted or up or now - state.started_at <= 60:
+        return
+    state.started_at = now
+    deps.start()
+    if not in_call:
+        state.had_call = True
+
+
+def step(state: State, now: float, deps, cfg) -> None:
+    if cfg.processing_mode == "remote":
+        _ship(state, now, deps, cfg)
+    in_call = deps.in_call()
+    up = deps.up()
+    if in_call:
+        state.had_call = True
+        state.idle_since = None
+    _maybe_start(state, now, deps, cfg, in_call, up)
+    if in_call or not (up and state.had_call):
+        return
+    if deps.busy():
+        state.idle_since = None
+    elif state.idle_since is None:
+        state.idle_since = now
+    elif now - state.idle_since >= IDLE_STOP:
+        deps.stop()
+        state.had_call = False
+        state.idle_since = None
+
+
+class RealDeps:
+    in_call = staticmethod(teams_using_mic)
+    start = staticmethod(start)
+    stop = staticmethod(stop)
+    busy = staticmethod(busy)
+    pending_jobs = staticmethod(pending_jobs)
+    ship_waiting = staticmethod(ship_waiting)
+
+    @staticmethod
+    def up() -> bool:
+        return get("/recorder/status") is not None
+
+
 def main():
     log.info("autopilot up (idle stop %ss)", IDLE_STOP)
-    had_call = False
-    idle_since = None
-    started_at = 0.0
+    cfg = load_config()
+    state = State()
     while True:
         try:
-            in_call = teams_using_mic()
-            up = get("/recorder/status") is not None
-            if in_call:
-                had_call = True
-                idle_since = None
-                if not up and time.time() - started_at > 60:
-                    started_at = time.time()
-                    start()
-            elif up and had_call:
-                if busy():
-                    idle_since = None
-                elif idle_since is None:
-                    idle_since = time.time()
-                elif time.time() - idle_since >= IDLE_STOP:
-                    stop()
-                    had_call = False
-                    idle_since = None
+            step(state, time.time(), RealDeps, cfg)
         except Exception:
             log.exception("autopilot loop error")
         time.sleep(POLL)
