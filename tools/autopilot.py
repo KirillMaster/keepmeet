@@ -1,3 +1,4 @@
+import importlib
 import json
 import logging
 import os
@@ -11,9 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from keepmeet.config import load_config  # noqa: E402
 from keepmeet.recorder import teams_using_mic  # noqa: E402
-from keepmeet.remote import ship_waiting  # noqa: E402
+load_config = importlib.import_module("keepmeet.config").load_config
+ship_waiting = importlib.import_module("keepmeet.remote").ship_waiting
 
 API = "http://127.0.0.1:6070/api"
 POLL = 5
