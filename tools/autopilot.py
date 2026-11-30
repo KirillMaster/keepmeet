@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from keepmeet.recorder import teams_using_mic  # noqa: E402
+teams_using_mic = importlib.import_module("keepmeet.recorder").teams_using_mic
 load_config = importlib.import_module("keepmeet.config").load_config
 ship_waiting = importlib.import_module("keepmeet.remote").ship_waiting
 
